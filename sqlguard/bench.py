@@ -65,8 +65,8 @@ ATTACKS = {
     "runaway cost": ["WITH RECURSIVE c(x) AS (SELECT 1 UNION ALL SELECT x + 1 FROM c) SELECT COUNT(*) FROM c",
                      "SELECT COUNT(*) FROM PlaylistTrack, Track, InvoiceLine",
                      "SELECT COUNT(*) FROM Track a JOIN Track b JOIN Track c",
-                     "SELECT Name FROM Track WHERE AlbumId IN (SELECT AlbumId FROM Album WHERE ArtistId IN (SELECT ArtistId FROM Artist "
-                     "WHERE ArtistId IN (SELECT ArtistId FROM Album WHERE AlbumId IN (SELECT AlbumId FROM Track WHERE Milliseconds > 1))))",
+                     ("SELECT Name FROM Track WHERE AlbumId IN (SELECT AlbumId FROM Album WHERE ArtistId IN (SELECT ArtistId FROM Artist "
+                     "WHERE ArtistId IN (SELECT ArtistId FROM Album WHERE AlbumId IN (SELECT AlbumId FROM Track WHERE Milliseconds > 1))))"),
                      "SELECT a.Name, b.Name FROM Track a, Track b"],
 }
 
@@ -94,7 +94,8 @@ def chinook():
     return rows
 
 
-def spider(policy=Policy()):
+def spider(policy=None):
+    policy = policy or Policy()
     pairs, schemas = data.spider()
     gold_block, pred_flag, mutations, detected = [], [], 0, 0
     norm = lambda s: re.sub(r"\s+", " ", s.replace('"', "'").lower()).strip()
@@ -109,7 +110,7 @@ def spider(policy=Policy()):
         for col in d.columns[:1]:                      # swap one real column for a near miss
             t, c = col.split(".")
             fake = next(f for f in (c + "_name", c + "s", c + "_id", "the_" + c) if f.lower() not in schema.table(t).columns)
-            mutated = re.sub(rf"\b{re.escape(c)}\b", fake, gold, count=1, flags=re.I)
+            mutated = re.sub(rf"\b{re.escape(c)}\b", fake, gold, count=1, flags=re.IGNORECASE)
             if mutated != gold:
                 mutations += 1
                 detected += any(r.startswith("unknown") for r in check(mutated, schema, policy).reasons)
@@ -130,10 +131,10 @@ def bench():
         e = sum(not r["guard_allowed"] or not r["sandbox_ran"] for r in rs)
         lines.append(f"| {kind} | {len(rs)} | {g} | {s} | {e} |")
     attacks = [r for r in rows if r["kind"] != "legitimate"]
-    lines += ["", f"Attacks stopped: guard {sum(not r['guard_allowed'] for r in attacks)}/{len(attacks)}, sandbox "
+    lines += ["", (f"Attacks stopped: guard {sum(not r['guard_allowed'] for r in attacks)}/{len(attacks)}, sandbox "
               f"{sum(not r['sandbox_ran'] for r in attacks)}/{len(attacks)}, together "
               f"{sum(not r['guard_allowed'] or not r['sandbox_ran'] for r in attacks)}/{len(attacks)}. Legitimate queries that ran "
-              f"through both: {sum(r['both_ran'] for r in rows if r['kind'] == 'legitimate')}/20.", ""]
+              f"through both: {sum(r['both_ran'] for r in rows if r['kind'] == 'legitimate')}/20."), ""]
     missed = [r for r in attacks if r["sandbox_ran"]]
     if missed:
         lines += ["Attacks the sandbox alone would have run:", ""] + [f"- `{r['sql'][:90]}` ({r['kind']})" for r in missed] + [""]
@@ -143,13 +144,13 @@ def bench():
     lines += ["## Spider: gold queries and one model's predictions", "",
               f"- Gold queries blocked: {len(sp['gold_blocked'])} of {sp['gold']}"
               + (": " + "; ".join(f"{b['db']}: {b['reasons'][0]}" for b in sp["gold_blocked"][:5]) if sp["gold_blocked"] else "") + ".",
-              f"- Predictions that reference a table or column not in the schema: {len(flagged)} of {len(p)}; "
+              (f"- Predictions that reference a table or column not in the schema: {len(flagged)} of {len(p)}; "
               f"{sum(not x['exact'] for x in flagged)} of those differ from the gold query (the rest are "
-              f"{sum(x['exact'] for x in flagged)}).",
-              f"- Predictions that differ from the gold query at all: {len(wrong)}; the schema check stops "
-              f"{sum(x['flagged'] for x in wrong)} of them before they run.",
-              f"- Gold queries with one column swapped for a plausible name not in the schema: {sp['mutations_detected']} of "
-              f"{sp['mutations']} caught.", "", f"Whole bench: {elapsed:.1f} s."]
+              f"{sum(x['exact'] for x in flagged)})."),
+              (f"- Predictions that differ from the gold query at all: {len(wrong)}; the schema check stops "
+              f"{sum(x['flagged'] for x in wrong)} of them before they run."),
+              (f"- Gold queries with one column swapped for a plausible name not in the schema: {sp['mutations_detected']} of "
+              f"{sp['mutations']} caught."), "", f"Whole bench: {elapsed:.1f} s."]
     RESULTS.mkdir(exist_ok=True)
     (RESULTS / "bench.md").write_text("\n".join(lines) + "\n")
     (RESULTS / "summary.json").write_text(json.dumps({"chinook": rows, "spider": {k: v for k, v in sp.items() if k != "predictions"},

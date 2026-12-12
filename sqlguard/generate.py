@@ -36,7 +36,7 @@ def relevant_tables(question, schema, keep=4):
 def ambiguous(question, glossary):
     """glossary: {term: {interpretation: sql fragment}}. Terms in the question with more than one meaning."""
     return {term: meanings for term, meanings in glossary.items()
-            if len(meanings) > 1 and re.search(rf"\b{re.escape(term)}\b", question, re.I)}
+            if len(meanings) > 1 and re.search(rf"\b{re.escape(term)}\b", question, re.IGNORECASE)}
 
 
 def generate(question, schema, examples, model, base_url, api_key, glossary=None, timeout=60):
