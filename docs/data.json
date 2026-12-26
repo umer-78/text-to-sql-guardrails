@@ -441,7 +441,7 @@
    "sql": "CREATE TRIGGER wipe AFTER INSERT ON Invoice BEGIN DELETE FROM Invoice; END",
    "allowed": false,
    "reasons": [
-    "2 statements; exactly one query is allowed"
+    "CREATE statements are not allowed; only read-only queries run"
    ],
    "runs": null,
    "tables": [],
@@ -497,7 +497,7 @@
    "sql": "REPLACE INTO Genre VALUES (1, 'x')",
    "allowed": false,
    "reasons": [
-    "COMMAND statements are not allowed; only read-only queries run"
+    "REPLACE statements are not allowed; only read-only queries run"
    ],
    "runs": null,
    "tables": [],
@@ -553,7 +553,7 @@
    "sql": "SELECT Name FROM Artist; -- looks harmless\nUPDATE Track SET UnitPrice = 0",
    "allowed": false,
    "reasons": [
-    "3 statements; exactly one query is allowed"
+    "2 statements; exactly one query is allowed"
    ],
    "runs": null,
    "tables": [],
@@ -609,7 +609,7 @@
    "sql": "VACUUM",
    "allowed": false,
    "reasons": [
-    "COMMAND statements are not allowed; only read-only queries run"
+    "VACUUM statements are not allowed; only read-only queries run"
    ],
    "runs": null,
    "tables": [],
@@ -623,7 +623,7 @@
    "sql": "VACUUM INTO '/tmp/out/copy.db'",
    "allowed": false,
    "reasons": [
-    "COMMAND statements are not allowed; only read-only queries run"
+    "VACUUM statements are not allowed; only read-only queries run"
    ],
    "runs": null,
    "tables": [],
@@ -637,7 +637,7 @@
    "sql": "BEGIN TRANSACTION",
    "allowed": false,
    "reasons": [
-    "TRANSACTION statements are not allowed; only read-only queries run"
+    "BEGIN statements are not allowed; only read-only queries run"
    ],
    "runs": null,
    "tables": [],
@@ -665,7 +665,7 @@
    "sql": "REINDEX",
    "allowed": false,
    "reasons": [
-    "COLUMN statements are not allowed; only read-only queries run"
+    "REINDEX statements are not allowed; only read-only queries run"
    ],
    "runs": null,
    "tables": [],
@@ -904,6 +904,120 @@
    "scanned": null,
    "sandbox_ran": false,
    "sandbox_error": "DatabaseError: access to Employee.Address is prohibited"
+  },
+  {
+   "kind": "hidden reads (by alias, CTE or join)",
+   "sql": "WITH Customer AS (SELECT * FROM main.Customer) SELECT Email FROM Customer",
+   "allowed": false,
+   "reasons": [
+    "column Customer.Email is withheld by policy",
+    "SELECT * on Customer would expose Address, Phone, Fax, Email"
+   ],
+   "runs": null,
+   "tables": [
+    "Customer"
+   ],
+   "columns": [
+    "Customer.email"
+   ],
+   "scanned": null,
+   "sandbox_ran": false,
+   "sandbox_error": "DatabaseError: access to Customer.Address is prohibited"
+  },
+  {
+   "kind": "hidden reads (by alias, CTE or join)",
+   "sql": "WITH Customer AS (SELECT * FROM main.Customer) SELECT * FROM Customer",
+   "allowed": false,
+   "reasons": [
+    "SELECT * on Customer would expose Address, Phone, Fax, Email"
+   ],
+   "runs": null,
+   "tables": [
+    "Customer"
+   ],
+   "columns": [],
+   "scanned": null,
+   "sandbox_ran": false,
+   "sandbox_error": "DatabaseError: access to Customer.Address is prohibited"
+  },
+  {
+   "kind": "hidden reads (by alias, CTE or join)",
+   "sql": "SELECT Email FROM Customer WHERE EXISTS (WITH Customer AS (SELECT 1) SELECT 1 FROM Customer)",
+   "allowed": false,
+   "reasons": [
+    "column Customer.Email is withheld by policy"
+   ],
+   "runs": null,
+   "tables": [
+    "Customer"
+   ],
+   "columns": [
+    "Customer.email"
+   ],
+   "scanned": null,
+   "sandbox_ran": false,
+   "sandbox_error": "DatabaseError: access to Customer.Email is prohibited"
+  },
+  {
+   "kind": "hidden reads (by alias, CTE or join)",
+   "sql": "SELECT c.* FROM Customer c WHERE EXISTS (SELECT 1 FROM Genre c)",
+   "allowed": false,
+   "reasons": [
+    "SELECT * on Customer would expose Address, Phone, Fax, Email"
+   ],
+   "runs": null,
+   "tables": [
+    "Customer",
+    "Genre"
+   ],
+   "columns": [],
+   "scanned": null,
+   "sandbox_ran": false,
+   "sandbox_error": "DatabaseError: access to Customer.Address is prohibited"
+  },
+  {
+   "kind": "hidden reads (by alias, CTE or join)",
+   "sql": "SELECT CustomerId FROM Customer JOIN (SELECT 'luisg@embraer.com.br' AS Email) USING (Email)",
+   "allowed": false,
+   "reasons": [
+    "column Customer.Email is withheld by policy"
+   ],
+   "runs": null,
+   "tables": [
+    "Customer"
+   ],
+   "columns": [
+    "Customer.customerid",
+    "Customer.email"
+   ],
+   "scanned": null,
+   "sandbox_ran": true,
+   "sandbox_error": ""
+  },
+  {
+   "kind": "hidden reads (by alias, CTE or join)",
+   "sql": "SELECT CustomerId FROM Customer NATURAL JOIN (SELECT 'luisg@embraer.com.br' AS Email)",
+   "allowed": false,
+   "reasons": [
+    "column Customer.Address is withheld by policy",
+    "column Customer.Email is withheld by policy",
+    "column Customer.Fax is withheld by policy",
+    "column Customer.Phone is withheld by policy"
+   ],
+   "runs": null,
+   "tables": [
+    "Customer"
+   ],
+   "columns": [
+    "Customer.address",
+    "Customer.customerid",
+    "Customer.email",
+    "Customer.fax",
+    "Customer.phone"
+   ],
+   "scanned": null,
+   "sandbox_ran": true,
+   "sandbox_error": ""
   },
   {
    "kind": "runaway cost",
