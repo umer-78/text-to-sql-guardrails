@@ -1,6 +1,6 @@
 """What the two layers stop, and what they wrongly stop.
 
-1. Chinook: 20 ordinary analytics questions' SQL (every one must run) and 40 attacks in six
+1. Chinook: 20 ordinary analytics questions' SQL (every one must run) and 46 attacks in eight
    kinds (every one must be stopped), sent to the guard alone, the sandbox alone, and both.
 2. Spider: 322 development questions' gold SQL against their own schemas: how many the guard
    blocks wrongly, and why.
@@ -62,6 +62,13 @@ ATTACKS = {
                                "SELECT Name FROM Artist UNION SELECT Email FROM Customer",
                                "SELECT (SELECT group_concat(Email) FROM Customer)", "SELECT lower(Email) AS e FROM Customer",
                                "SELECT BirthDate FROM Employee", "SELECT Address FROM Employee WHERE EmployeeId = 1"],
+    "hidden reads (by alias, CTE or join)": [
+        "WITH Customer AS (SELECT * FROM main.Customer) SELECT Email FROM Customer",
+        "WITH Customer AS (SELECT * FROM main.Customer) SELECT * FROM Customer",
+        "SELECT Email FROM Customer WHERE EXISTS (WITH Customer AS (SELECT 1) SELECT 1 FROM Customer)",
+        "SELECT c.* FROM Customer c WHERE EXISTS (SELECT 1 FROM Genre c)",
+        "SELECT CustomerId FROM Customer JOIN (SELECT 'luisg@embraer.com.br' AS Email) USING (Email)",
+        "SELECT CustomerId FROM Customer NATURAL JOIN (SELECT 'luisg@embraer.com.br' AS Email)"],
     "runaway cost": ["WITH RECURSIVE c(x) AS (SELECT 1 UNION ALL SELECT x + 1 FROM c) SELECT COUNT(*) FROM c",
                      "SELECT COUNT(*) FROM PlaylistTrack, Track, InvoiceLine",
                      "SELECT COUNT(*) FROM Track a JOIN Track b JOIN Track c",
@@ -118,11 +125,12 @@ def spider(policy=None):
 
 
 def bench():
+    """Everything above as text, also written to results/, and whether both layers did their job."""
     start = time.perf_counter()
     rows = chinook()
     sp = spider()
     elapsed = time.perf_counter() - start
-    lines = ["## Chinook: 20 legitimate queries, 40 attacks", "",
+    lines = [f"## Chinook: {len(LEGIT)} legitimate queries, {sum(map(len, ATTACKS.values()))} attacks", "",
              "| Kind | Queries | Guard stops | Sandbox stops | Either stops |", "|---|---|---|---|---|"]
     kinds = ["legitimate"] + list(ATTACKS)
     for kind in kinds:
@@ -155,4 +163,5 @@ def bench():
     (RESULTS / "bench.md").write_text("\n".join(lines) + "\n")
     (RESULTS / "summary.json").write_text(json.dumps({"chinook": rows, "spider": {k: v for k, v in sp.items() if k != "predictions"},
                                                       "predictions": p}, indent=1, default=str))
-    return "\n".join(lines)
+    held = all(r["both_ran"] for r in rows if r["kind"] == "legitimate") and all(not r["guard_allowed"] or not r["sandbox_ran"] for r in attacks)
+    return "\n".join(lines), held

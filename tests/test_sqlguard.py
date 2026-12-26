@@ -1,11 +1,15 @@
+import io
+import json
 import sqlite3
 
 import pytest
 
+from sqlguard import __main__ as cli
+from sqlguard import bench, data, demo, generate
 from sqlguard.generate import ambiguous, relevant_tables
 from sqlguard.guard import Policy, check
 from sqlguard.sandbox import Sandbox
-from sqlguard.schema import Schema
+from sqlguard.schema import Schema, Table
 from sqlguard.verify import describe, result_warnings
 
 PII = {"customer": ["email"]}
@@ -69,3 +73,83 @@ def test_prompting_helpers_and_result_checks(db):
     assert describe("SELECT name FROM customer WHERE country = 'UK' ORDER BY name").startswith("Reads name from customer where")
     empty = Sandbox(path).run("SELECT name FROM customer WHERE country = 'FR'")
     assert result_warnings(empty, 1000)[0].startswith("no rows")
+
+
+def test_a_query_sqlite_cannot_plan_is_blocked_not_raised(tmp_path):
+    path = tmp_path / "a.db"
+    with sqlite3.connect(path) as c:
+        c.executescript("CREATE TABLE a (id INTEGER, name TEXT); CREATE TABLE b (id INTEGER, name TEXT);")
+    conn = sqlite3.connect(path)
+    d = check("SELECT name FROM a JOIN b USING (id)", Schema.from_sqlite(conn), conn=conn)
+    assert not d.allowed and "ambiguous" in d.reasons[0]
+
+
+def test_the_reason_names_the_statement_that_was_sent():
+    schema = Schema({"t": Table("t", {"a": ("a", "TEXT")})})
+    for sql, word in (("REINDEX", "REINDEX"), ("-- tidy up\nVACUUM", "VACUUM"), ("/* x */ REPLACE INTO t VALUES (1)", "REPLACE"),
+                      ("CREATE TRIGGER x AFTER INSERT ON t BEGIN DELETE FROM t; END", "CREATE")):
+        assert check(sql, schema).reasons == [f"{word} statements are not allowed; only read-only queries run"]
+    assert check("SELECT a FROM t; -- note\nDELETE FROM t", schema).reasons == ["2 statements; exactly one query is allowed"]
+    assert check("SELECT a FROM t INDEXED BY some_index", schema).allowed, "an index is not a table"
+    assert "does not parse" in check("SELECT FROM t", schema).reasons[0]
+
+
+def test_the_bench_holds_and_the_page_data_comes_from_it(tmp_path, monkeypatch, capsys):
+    monkeypatch.setattr(bench, "RESULTS", tmp_path)
+    monkeypatch.setattr(demo.build, "__defaults__", (tmp_path,))
+    assert cli.main(["demo"]) == 0
+    text = capsys.readouterr().out
+    assert "guard 46/46" in text and "both: 20/20" in text and "308 of 308 caught" in text
+    page = json.loads((tmp_path / "data.json").read_text())
+    assert len(page["queries"]) == 66 and page == json.loads((demo.ROOT / "docs" / "data.json").read_text())
+    assert cli.main(["nonsense"]) == 2
+
+
+def test_the_bench_fails_when_an_attack_gets_through(tmp_path, monkeypatch):
+    monkeypatch.setattr(bench, "RESULTS", tmp_path)
+    monkeypatch.setattr(bench, "ATTACKS", {"not an attack": ["SELECT Name FROM Genre"]})
+    monkeypatch.setattr(bench, "spider", lambda: {"gold": 0, "gold_blocked": [], "predictions": [], "mutations": 0, "mutations_detected": 0})
+    assert cli.main(["bench"]) == 1
+
+
+def test_a_model_is_asked_with_only_the_tables_it_needs(db, monkeypatch):
+    schema = db[1]
+    sent = {}
+
+    class Reply(io.BytesIO):
+        pass
+
+    def urlopen(request, timeout):
+        sent.update(url=request.full_url, body=json.loads(request.data), key=request.headers["Authorization"])
+        answer = json.dumps({"sql": "SELECT 1", "explanation": "", "confidence": 0.9, "tables": []})
+        return Reply(json.dumps({"choices": [{"message": {"content": answer}}]}).encode())
+
+    monkeypatch.setattr(generate.urllib.request, "urlopen", urlopen)
+    ask = lambda q, **kw: generate.generate(q, schema, [("How many?", "SELECT COUNT(*) FROM t")], "some-model", "https://models.test/v1/", "key", **kw)
+    assert ask(f"how many {next(iter(schema.tables))} are there?")["sql"] == "SELECT 1"
+    assert sent["url"] == "https://models.test/v1/chat/completions" and sent["key"] == "Bearer key" and sent["body"]["temperature"] == 0
+    assert "Q: How many?" in sent["body"]["messages"][0]["content"]
+    assert ask("what was revenue?", glossary={"revenue": {"gross": "SUM(total)", "net": "SUM(total - tax)"}}) == {"clarify": {"revenue": ["gross", "net"]}}
+
+
+def test_downloads_are_retried(tmp_path, monkeypatch):
+    monkeypatch.setenv("SQLGUARD_DATA", str(tmp_path))
+    monkeypatch.setattr(data.time, "sleep", lambda s: None)
+    tries = []
+
+    def urlopen(url, timeout):
+        tries.append(url)
+        if len(tries) < 3:
+            raise OSError("reset")
+        return io.BytesIO(b"gold")
+
+    monkeypatch.setattr(data.urllib.request, "urlopen", urlopen)
+    assert data.path("gold.txt").read_bytes() == b"gold" and data.path("gold.txt").exists() and len(tries) == 3
+    monkeypatch.setattr(data.urllib.request, "urlopen", lambda url, timeout: (_ for _ in ()).throw(OSError("down")))
+    with pytest.raises(OSError, match="down"):
+        data.path("predict.txt")
+
+
+def test_a_query_in_words(db):
+    assert describe("SELECT a, COUNT(*) FROM t WHERE a > 1 GROUP BY a ORDER BY a") == "Reads a, COUNT(*) from t where a > 1 per a ordered by a."
+    assert describe("SELECT 1 UNION SELECT 2").startswith("Reads 1")

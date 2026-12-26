@@ -9,7 +9,7 @@ from dataclasses import dataclass, field
 class Table:
     name: str
     columns: dict                      # lower-case name -> (original name, type)
-    rows: int = None
+    rows: int | None = None
     samples: dict = field(default_factory=dict)
 
 
