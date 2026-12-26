@@ -4,7 +4,7 @@ else and hides the policy's withheld columns, with a cap on value size and a bud
 virtual-machine steps that aborts runaway queries."""
 import sqlite3
 import time
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 from .guard import DENIED_FUNCTIONS
 from .schema import connect_readonly
@@ -15,8 +15,8 @@ ALLOWED = {sqlite3.SQLITE_SELECT, sqlite3.SQLITE_READ, sqlite3.SQLITE_FUNCTION, 
 @dataclass
 class Result:
     ok: bool
-    columns: list = None
-    rows: list = None
+    columns: list = field(default_factory=list)
+    rows: list = field(default_factory=list)
     truncated: bool = False
     error: str = ""
     seconds: float = 0.0

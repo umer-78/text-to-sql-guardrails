@@ -23,6 +23,17 @@ jobs:
           path: ~/.cache/sqlguard
           key: sqlguard-data-v1
       - run: pip install -e '.[dev]'
-      - run: pytest -q
+      - name: Types
+        run: mypy sqlguard
+      - name: Tests, with coverage
+        run: pytest -q --cov=sqlguard
       # the attack suite on Chinook and the Spider checks
       - run: python -m sqlguard bench
+
+  page:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - run: npm install --no-save puppeteer-core@24 axe-core@4
+      - name: The live page in a real browser, laptop and phone, both themes, without 3D and without data
+        run: node tests/page.mjs

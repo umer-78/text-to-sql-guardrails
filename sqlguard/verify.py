@@ -6,7 +6,7 @@ from sqlglot import exp, parse_one
 
 def describe(sql):
     tree = parse_one(sql, read="sqlite")
-    select = tree if isinstance(tree, exp.Select) else tree.find(exp.Select)
+    select = next(tree.find_all(exp.Select))
     parts = [f"Reads {', '.join(e.sql(dialect='sqlite') for e in select.expressions)}",
              f"from {', '.join(sorted({t.name for t in tree.find_all(exp.Table)}))}"]
     if select.args.get("where"):

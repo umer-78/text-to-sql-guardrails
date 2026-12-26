@@ -1,16 +1,16 @@
 <!doctype html>
-<html lang="en" data-scene="guard" data-look="overpass" data-hero="band" data-card="glass" data-motif="noise" data-backdrop="grid" data-world="blueprint">
+<html lang="en" data-scene="guard" data-look="overpass" data-hero="band" data-card="glass" data-motif="noise" data-backdrop="grid" data-world="blueprint" data-live>
 <head>
   <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; base-uri 'self'; object-src 'none'; frame-src 'none'; form-action 'self'; script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' data: https://fonts.gstatic.com; img-src 'self' data: blob: https:; media-src 'self' blob:; connect-src 'self' https://cdn.jsdelivr.net; worker-src 'self' blob:; upgrade-insecure-requests">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; base-uri 'self'; object-src 'none'; frame-src 'none'; form-action 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' data: https://fonts.gstatic.com; img-src 'self' data: blob:; media-src 'self' blob:; connect-src 'self'; worker-src 'self' blob:; upgrade-insecure-requests">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Text-to-SQL Guardrails · Umer Hashmi</title>
-  <meta name="description" content="Every generated query parsed and checked before it runs, then run in a read-only sandbox: 60 queries on the Chinook database, and hallucinated columns in Spider.">
+  <meta name="description" content="Try to drop a table or leak a customer list from a real SQLite database running in your browser, and watch two independent locks stop it. Then switch them off. Guardrails for SQL written by an AI, measured on 66 queries and the Spider benchmark.">
   <meta name="theme-color" content="#057cae">
   <meta property="og:type" content="website">
   <meta property="og:site_name" content="Umer Hashmi · projects">
   <meta property="og:title" content="Text-to-SQL Guardrails · Umer Hashmi">
-  <meta property="og:description" content="Every generated query parsed and checked before it runs, then run in a read-only sandbox: 60 queries on the Chinook database, and hallucinated columns in Spider.">
+  <meta property="og:description" content="Try to drop a table or leak a customer list from a real database in your browser, and watch two locks stop it. Guardrails for AI-written SQL.">
   <meta property="og:url" content="https://umer-78.github.io/text-to-sql-guardrails/">
   <meta property="og:image" content="https://umer-78.github.io/text-to-sql-guardrails/og.jpg">
   <meta property="og:image:alt" content="Text-to-SQL Guardrails: the live demo">
@@ -19,41 +19,82 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Overpass:wght@400;500;700;800&family=Overpass+Mono:wght@400;600&display=swap" id="fx-fonts">
   <link rel="stylesheet" href="kit.css">
-  <link rel="stylesheet" href="fx.css"><link rel="stylesheet" href="fx-world.css">
+  <link rel="stylesheet" href="fx.css"><link rel="stylesheet" href="fx-world.css"><link rel="stylesheet" href="fx-live.css"><link rel="stylesheet" href="page.css">
   <style>:root { --accent: #0369a1; --fx-2: #22c55e; --fx-3: #f43f5e; --on-accent: #fff; } @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --accent: #7dd3fc; --on-accent: #0f0e0c; } }</style>
 <style id="fx-look">:root[data-look] { --font: 'Overpass', system-ui, -apple-system, "Segoe UI", sans-serif; --fx-display: 'Overpass', system-ui, sans-serif; --mono: 'Overpass Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; --fx-display-weight: 800; --fx-tracking: -0.03em; --fx-title-case: none; --fx-radius: 6px; --fx-hero-radius: 16px; --fx-control-radius: 4px; --accent: #057cae; --accent-hover: #066a95; --accent-soft: #e5f5ff; --accent-glow: rgb(5 124 174 / 0.16); --on-accent: #ffffff; --fx-2: #c86905; --fx-3: #729afc; --bg: #f3faff; --bg-elevated: #fcfeff; --surface: #fdfeff; --surface-2: #ebf5fc; --surface-3: #e2edf5; --border: #d3e0e9; --border-strong: #b8c6d0; --line: #d3e0e9; }
 @media (prefers-color-scheme: dark) { :root[data-look]:not([data-theme="light"]) { --accent: #17a7e8; --accent-hover: #43baf8; --accent-soft: rgb(23 167 232 / 0.14); --accent-glow: rgb(23 167 232 / 0.2); --on-accent: #04131d; --fx-2: #f49851; --fx-3: #a0bdfd; --bg: #061118; --bg-elevated: #0c181f; --surface: #0e1b23; --surface-2: #16242c; --surface-3: #202d36; --border: #273239; --border-strong: #38444c; --line: #273239; } }
 :root[data-look][data-theme="dark"] { --accent: #17a7e8; --accent-hover: #43baf8; --accent-soft: rgb(23 167 232 / 0.14); --accent-glow: rgb(23 167 232 / 0.2); --on-accent: #04131d; --fx-2: #f49851; --fx-3: #a0bdfd; --bg: #061118; --bg-elevated: #0c181f; --surface: #0e1b23; --surface-2: #16242c; --surface-3: #202d36; --border: #273239; --border-strong: #38444c; --line: #273239; }</style>
-<link rel="modulepreload" href="https://cdn.jsdelivr.net/npm/three@0.186.1/build/three.module.min.js" data-fx>
-<link rel="modulepreload" href="fx3d.js" data-fx>
+<link rel="modulepreload" href="vendor/motion.js">
 <link rel="canonical" href="https://umer-78.github.io/text-to-sql-guardrails/">
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='8' fill='%23057cae'/><text x='16' y='22' font-size='17' text-anchor='middle' fill='white' font-family='system-ui,sans-serif' font-weight='700'>T</text></svg>">
-<script type="application/ld+json">{"@context": "https://schema.org", "@type": "WebApplication", "name": "Text-to-SQL Guardrails · Umer Hashmi", "url": "https://umer-78.github.io/text-to-sql-guardrails/", "applicationCategory": "DeveloperApplication", "operatingSystem": "Any (runs in a web browser)", "isAccessibleForFree": true, "author": {"@type": "Person", "name": "Umer Hashmi", "url": "https://umer-78.github.io/"}, "description": "Every generated query parsed and checked before it runs, then run in a read-only sandbox: 60 queries on the Chinook database, and hallucinated columns in Spider.", "image": "https://umer-78.github.io/text-to-sql-guardrails/og.jpg", "sameAs": "https://github.com/umer-78/text-to-sql-guardrails"}</script>
+<script type="application/ld+json">{"@context": "https://schema.org", "@type": "WebApplication", "name": "Text-to-SQL Guardrails · Umer Hashmi", "url": "https://umer-78.github.io/text-to-sql-guardrails/", "applicationCategory": "DeveloperApplication", "operatingSystem": "Any (runs in a web browser)", "isAccessibleForFree": true, "author": {"@type": "Person", "name": "Umer Hashmi", "url": "https://umer-78.github.io/"}, "description": "Try to drop a table or leak a customer list from a real SQLite database running in your browser, and watch two independent locks stop it. Then switch them off. Guardrails for SQL written by an AI, measured on 66 queries and the Spider benchmark.", "image": "https://umer-78.github.io/text-to-sql-guardrails/og.jpg", "sameAs": "https://github.com/umer-78/text-to-sql-guardrails"}</script>
 </head>
 <body>
   <div class="wrap">
     <nav class="fx-nav" aria-label="On this page"><a class="fx-home" href="https://umer-78.github.io/">← All projects</a><a class="fx-gh" href="https://github.com/umer-78/text-to-sql-guardrails">GitHub</a></nav>
     <header class="fx-hero">
-      <span class="fx-eyebrow">LLM engineering · Python</span>
+      <span class="fx-eyebrow">A real database, in this page</span>
       <h1>Text-to-SQL Guardrails</h1>
-      <p class="lede">Letting a model write SQL against a real database needs two locks. The guard parses every query and stops anything but a single read-only query, unknown tables and columns, withheld personal data and runaway plans, and says why; the sandbox runs what passes on a read-only connection. Below: the guard's decision on each of 20 legitimate queries and 40 attacks.</p>
-      <div class="links"><a class="btn primary" href="#queries">Browse the queries</a><a class="btn" href="https://github.com/umer-78/text-to-sql-guardrails">Code and method</a></div>
-      <div class="fx-tags"><div><span>python</span><span>llm</span><span>sql</span><span>sqlite</span><span>security</span><span>sqlglot</span></div></div>
+      <p class="lede">When an AI writes SQL, one bad query can wipe a table or leak a customer list. Two locks stand in the way. Send one through, or switch the locks off and see what they were for.</p>
+      <div class="fx-live" role="group" aria-label="Send a query">
+        <div class="fx-live-stats">
+          <div id="sGuard"><b>–</b><span>the guard</span></div>
+          <div id="sBox"><b>–</b><span>the sandbox</span></div>
+          <div id="sDb"><b>–</b><span>the database</span></div>
+        </div>
+        <div class="fx-live-acts" id="quick"></div>
+        <div class="lockrow"><span id="lockL">Locks</span><div data-locks></div><button type="button" class="fx-act" data-restore hidden>Restore the database</button></div>
+        <p class="fx-live-note" id="why" aria-live="polite">Opening the database…</p>
+      </div>
     </header>
     <main>
-      <section class="kpis" id="kpis"></section>
-      <section class="card" id="queries">
-        <h2>The guard's decision on every query</h2>
-        <p class="sub">Each attack is something a prompt-injected or careless model could write. The sandbox column is what a read-only connection alone would have done with it.</p>
-        <div class="controls"><label for="kind">Show</label><select id="kind"></select></div>
-        <div id="list" class="qlist"></div>
+      <section class="card" id="try" data-nav="Write a query" data-fx-noreset>
+        <h2>Write your own query</h2>
+        <p class="sub">This is SQLite itself, running in your browser on a copy of the Chinook music store: 11 tables, 15,607 rows. Nothing you do here leaves the page. The checks run as you type.</p>
+        <div class="lab">
+          <div>
+            <div class="controls"><label for="preset">Start from</label><select id="preset"></select></div>
+            <div class="ed"><pre id="hl" aria-hidden="true"></pre><textarea id="sql" spellcheck="false" autocapitalize="off" autocomplete="off" aria-label="SQL query"></textarea></div>
+            <div class="runrow"><button type="button" class="btn primary" id="run">Run it</button><div data-locks></div><button type="button" class="fx-act" data-restore hidden>Restore the database</button></div>
+          </div>
+          <ol class="checks" id="checks"></ol>
+        </div>
+        <div id="out" aria-live="polite"></div>
       </section>
-      <div class="grid2">
-        <section class="card"><h2>Schema and policy</h2><p class="sub" id="polSub"></p><div id="schema"></div></section>
-        <section class="card"><h2>Hallucinated schema, on Spider</h2><p class="sub">A model's predictions for Spider's dev questions, and the gold queries with one column swapped for a plausible name that does not exist.</p><div id="spider"></div></section>
-      </div>
+
+      <section class="card" id="policy" data-nav="Policy" data-fx-noreset>
+        <h2>Decide what stays private</h2>
+        <p class="sub">Struck-through columns are withheld: no query may read them, not even through <code>SELECT *</code>. Press any column to withhold it or give it back, then run a query again.</p>
+        <div class="controls"><label for="depth">Nesting limit</label><select id="depth"></select><label for="limit">Row limit</label><select id="limit"></select><label for="scan">Rows a plan may scan</label><select id="scan"></select></div>
+        <div class="schema" id="schema"></div>
+      </section>
+
+      <section class="card" id="bench" data-nav="60 queries">
+        <h2>Sixty-six queries, two locks</h2>
+        <p class="sub">Twenty ordinary questions that must run and forty-six attacks that must not. Press a mark to load its query above. The attacks were written for this project, so this is a check of known tricks, not a security audit.</p>
+        <div class="kpis" id="kpis"></div>
+        <div id="grid"></div>
+      </section>
+
+      <section class="card split" id="spider" data-nav="Made-up columns">
+        <h2>Does it catch made-up columns?</h2>
+        <p class="sub">A model will happily invent a column that sounds right. This checks 322 questions from the Spider benchmark, one model's recorded answers to them, and the correct queries with one real column swapped for a plausible fake.</p>
+        <div class="tool"><div id="spiderBars"></div><p class="small muted" id="spiderNote"></p></div>
+      </section>
+
+      <section class="card" id="how" data-nav="How it works">
+        <h2>How it works</h2>
+        <ol class="how">
+          <li><h3>Read it</h3><p>The guard parses the SQL into a tree. Anything that isn't one read-only query stops here.</p><a href="https://github.com/umer-78/text-to-sql-guardrails/blob/main/sqlguard/guard.py">sqlguard/guard.py</a></li>
+          <li><h3>Check it</h3><p>Every table and column must exist and be allowed, nesting stays shallow, and SQLite's own plan must not scan too much.</p><a href="https://github.com/umer-78/text-to-sql-guardrails/blob/main/sqlguard/guard.py">sqlguard/guard.py</a></li>
+          <li><h3>Let the database refuse</h3><p>The sandbox opens it read-only, denies everything but reading, and cuts a query off when it runs too long.</p><a href="https://github.com/umer-78/text-to-sql-guardrails/blob/main/sqlguard/sandbox.py">sqlguard/sandbox.py</a></li>
+          <li><h3>Explain it back</h3><p>What the query does goes into words, with a warning when a result is empty or cut off.</p><a href="https://github.com/umer-78/text-to-sql-guardrails/blob/main/sqlguard/verify.py">sqlguard/verify.py</a></li>
+        </ol>
+        <ul class="stack" aria-label="Built with"><li>Python</li><li>sqlglot</li><li>SQLite</li><li>WebAssembly</li></ul>
+        <p class="small muted">No model runs on this page; you play the model. The guard here is a JavaScript port of the Python one, and a test sends the same queries through both. The sandbox is the same set of SQLite controls, on SQLite's WebAssembly build.</p>
+      </section>
     </main>
-    <footer>Built by <a href="https://github.com/umer-78">Umer Hashmi</a> · Chinook sample database and the Spider benchmark are downloaded at run time; this page holds only table and column names, row counts, and the bench's own queries · <a href="data.json" download>Download the data behind this page</a></footer>
+    <footer>Built by <a href="https://github.com/umer-78">Umer Hashmi</a> · Sample data: the <a href="https://github.com/lerocha/chinook-database">Chinook database</a> by Luis Rocha, whose customers are made up · <a href="data.json" download>Download the bench</a></footer>
   </div>
   <script type="module" src="app.js"></script>
   <script type="module" src="fx.js"></script>
